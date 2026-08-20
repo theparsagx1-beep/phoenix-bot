@@ -533,5 +533,3 @@ def run_flask():
 threading.Thread(target=run_flask).start()
 
 bot.infinity_polling()
-
-bot.infinity_polling()
