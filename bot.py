@@ -518,4 +518,20 @@ def count_message(message):
     user["messages"] += 1
     save_user(message.from_user.id, user)
 
+from flask import Flask
+app = Flask(__name__)
+
+@app.route('/')
+def home():
+    return "Bot is running!"
+
+import threading
+
+def run_flask():
+    app.run(host='0.0.0.0', port=10000)
+
+threading.Thread(target=run_flask).start()
+
+bot.infinity_polling()
+
 bot.infinity_polling()
