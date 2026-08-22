@@ -10,6 +10,7 @@ bot = telebot.TeleBot(TOKEN)
 # ================= فایل‌های ذخیره‌سازی =================
 WARN_FILE = "warns.json"
 DATA_FILE = "user_data.json"
+FILTER_FILE = "filter.json"
 
 def load_warns():
     if os.path.exists(WARN_FILE):
@@ -29,6 +30,16 @@ def load_data():
 
 def save_data(data):
     with open(DATA_FILE, 'w', encoding='utf-8') as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+def load_filter():
+    if os.path.exists(FILTER_FILE):
+        with open(FILTER_FILE, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    return {"words": []}
+
+def save_filter(data):
+    with open(FILTER_FILE, 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 def get_user(user_id):
@@ -54,6 +65,22 @@ def is_admin(chat_id, user_id):
     except:
         return False
 
+# ================= لاگ مدیریتی =================
+def log_action(chat_id, action, admin_name, target_name, reason=""):
+    text = f"""
+📝 **لاگ مدیریتی**
+
+👮‍♂️ ادمین: {admin_name}
+👤 کاربر: {target_name}
+⚡ اقدام: {action}
+{f"📋 دلیل: {reason}" if reason else ""}
+⏰ زمان: {time.strftime('%Y-%m-%d %H:%M:%S')}
+"""
+    try:
+        bot.send_message(chat_id, text)
+    except:
+        pass
+
 # ================= استارت =================
 @bot.message_handler(commands=['start'])
 def send_welcome(message):
@@ -69,16 +96,14 @@ def help_cmd(message):
 🚫 بن - اخراج کاربر (با ریپلای)
 ✅ آنبن - لغو اخراج (با ریپلای)
 🔇 سکوت 5 - سکوت ۵ دقیقه (با ریپلای)
-🔇 سکوت 1 ساعت - سکوت ۱ ساعت (با ریپلای)
-🔇 سکوت 1 روز - سکوت ۱ روز (با ریپلای)
 🔊 حذف سکوت - آزاد کردن (با ریپلای)
 🗑 حذف - پاک کردن پیام (با ریپلای)
 🧹 پاکسازی - حذف چند پیام (با ریپلای)
+📌 سنجاق - پین کردن پیام (با ریپلای)
 
 ⚠️ **اخطار:**
 ⚠️ اخطار - اخطار دادن (با ریپلای)
-✅ حذف اخطار - پاک کردن اخطارها (با ریپلای)
-📋 اخطارها - نمایش اخطارها
+✅ حذف اخطار - پاک کردن اخطارها
 
 🔒 **گروهی:**
 🔒 قفل - قفل گروه
@@ -88,6 +113,21 @@ def help_cmd(message):
 🔗 لینک - لینک گروه
 👥 ادمین‌ها - لیست ادمین‌ها
 
+🚫 **فیلتر:**
+➕ فیلتر کلمه - افزودن کلمه ممنوع
+➖ حذف فیلتر - حذف کلمه
+📋 لیست فیلتر - نمایش کلمات
+
+🔒 **قفل انواع پیام:**
+قفل استیکر - قفل استیکر
+قفل گیف - قفل گیف
+قفل عکس - قفل عکس
+قفل ویدیو - قفل ویدیو
+قفل فوروارد - قفل فوروارد
+
+📊 **نظرسنجی:**
+نظرسنجی سوال؟ - ساخت نظرسنجی
+
 📊 **آمار و سطح:**
 📊 آمار - آمار گروه
 ⭐ سطح - نمایش سطح کاربر
@@ -95,64 +135,149 @@ def help_cmd(message):
 🎯 **کاربری:**
 🆔 ایدی - آیدی عددی شما
 📚 راهنما - این راهنما
-
-✨ **خودکار:**
-👋 خوش‌آمدگویی به اعضای جدید
-😢 خداحافظی با اعضای خارج شده
-🚫 حذف خودکار لینک‌ها
 """
     bot.reply_to(message, text)
 
-# ================= دکمه‌های شیشه‌ای =================
-def main_menu():
-    markup = types.ReplyKeyboardMarkup(row_width=2, resize_keyboard=True)
-    btn_help = types.KeyboardButton("📚 راهنما")
-    btn_rules = types.KeyboardButton("📖 قوانین")
-    btn_link = types.KeyboardButton("🔗 لینک")
-    btn_admins = types.KeyboardButton("👥 ادمین‌ها")
-    btn_id = types.KeyboardButton("🆔 ایدی")
-    btn_stats = types.KeyboardButton("📊 آمار")
-    btn_level = types.KeyboardButton("⭐ سطح")
-    btn_lock = types.KeyboardButton("🔒 قفل")
-    btn_unlock = types.KeyboardButton("🔓 باز کردن")
-    markup.add(btn_help, btn_rules, btn_link, btn_admins, btn_id, btn_stats, btn_level, btn_lock, btn_unlock)
-    return markup
+# ================= سنجاق پیام =================
+@bot.message_handler(func=lambda m: m.text in ["سنجاق", "پین", "/pin"])
+def pin_message(message):
+    if not is_admin(message.chat.id, message.from_user.id):
+        bot.reply_to(message, "⛔ فقط ادمین‌ها می‌تونن پین کنن!")
+        return
+    if message.reply_to_message:
+        try:
+            bot.pin_chat_message(message.chat.id, message.reply_to_message.message_id)
+            bot.reply_to(message, "📌 پیام سنجاق شد!")
+        except:
+            bot.reply_to(message, "❌ من دسترسی پین کردن ندارم!")
+    else:
+        bot.reply_to(message, "⚠️ روی پیام ریپلای بزن و بنویس: سنجاق")
 
-@bot.message_handler(commands=['menu'])
-def show_menu(message):
-    bot.send_message(message.chat.id, "📋 **منوی ربات:**", reply_markup=main_menu())
+# ================= فیلتر کلمات =================
+@bot.message_handler(func=lambda m: m.text.startswith("فیلتر کلمه"))
+def add_filter(message):
+    if not is_admin(message.chat.id, message.from_user.id):
+        bot.reply_to(message, "⛔ فقط ادمین‌ها!")
+        return
+    
+    word = message.text.replace("فیلتر کلمه", "").strip()
+    if not word:
+        bot.reply_to(message, "⚠️ بنویس: فیلتر کلمه [کلمه]")
+        return
+    
+    filter_data = load_filter()
+    if word not in filter_data["words"]:
+        filter_data["words"].append(word)
+        save_filter(filter_data)
+        bot.reply_to(message, f"✅ کلمه «{word}» به فیلتر اضافه شد!")
+    else:
+        bot.reply_to(message, "⚠️ این کلمه قبلاً اضافه شده!")
 
-@bot.message_handler(func=lambda m: m.text == "📖 قوانین")
-def menu_rules(message):
-    show_rules(message)
+@bot.message_handler(func=lambda m: m.text.startswith("حذف فیلتر"))
+def remove_filter(message):
+    if not is_admin(message.chat.id, message.from_user.id):
+        bot.reply_to(message, "⛔ فقط ادمین‌ها!")
+        return
+    
+    word = message.text.replace("حذف فیلتر", "").strip()
+    filter_data = load_filter()
+    
+    if word in filter_data["words"]:
+        filter_data["words"].remove(word)
+        save_filter(filter_data)
+        bot.reply_to(message, f"✅ کلمه «{word}» از فیلتر حذف شد!")
+    else:
+        bot.reply_to(message, "❌ این کلمه توی فیلتر نیست!")
 
-@bot.message_handler(func=lambda m: m.text == "🔗 لینک")
-def menu_link(message):
-    chat_link(message)
+@bot.message_handler(func=lambda m: m.text in ["لیست فیلتر", "فیلترها"])
+def list_filter(message):
+    filter_data = load_filter()
+    if filter_data["words"]:
+        text = "🚫 **کلمات فیلتر شده:**\n"
+        for word in filter_data["words"]:
+            text += f"• {word}\n"
+        bot.reply_to(message, text)
+    else:
+        bot.reply_to(message, "📋 هیچ کلمه‌ای فیلتر نشده!")
 
-@bot.message_handler(func=lambda m: m.text == "👥 ادمین‌ها")
-def menu_admins(message):
-    list_admins(message)
+# ================= قفل انواع پیام =================
+locked_types = {
+    "sticker": False,
+    "gif": False,
+    "photo": False,
+    "video": False,
+    "forward": False
+}
 
-@bot.message_handler(func=lambda m: m.text == "🆔 ایدی")
-def menu_id(message):
-    user_id(message)
+@bot.message_handler(func=lambda m: m.text in ["قفل استیکر"])
+def lock_sticker(message):
+    if not is_admin(message.chat.id, message.from_user.id):
+        bot.reply_to(message, "⛔ فقط ادمین‌ها!")
+        return
+    locked_types["sticker"] = True
+    bot.reply_to(message, "🔒 استیکر قفل شد!")
 
-@bot.message_handler(func=lambda m: m.text == "📊 آمار")
-def menu_stats(message):
-    chat_stats(message)
+@bot.message_handler(func=lambda m: m.text in ["قفل گیف"])
+def lock_gif(message):
+    if not is_admin(message.chat.id, message.from_user.id):
+        bot.reply_to(message, "⛔ فقط ادمین‌ها!")
+        return
+    locked_types["gif"] = True
+    bot.reply_to(message, "🔒 گیف قفل شد!")
 
-@bot.message_handler(func=lambda m: m.text == "⭐ سطح")
-def menu_level(message):
-    show_level(message)
+@bot.message_handler(func=lambda m: m.text in ["قفل عکس"])
+def lock_photo(message):
+    if not is_admin(message.chat.id, message.from_user.id):
+        bot.reply_to(message, "⛔ فقط ادمین‌ها!")
+        return
+    locked_types["photo"] = True
+    bot.reply_to(message, "🔒 عکس قفل شد!")
 
-@bot.message_handler(func=lambda m: m.text == "🔒 قفل")
-def menu_lock(message):
-    lock_chat(message)
+@bot.message_handler(func=lambda m: m.text in ["قفل ویدیو"])
+def lock_video(message):
+    if not is_admin(message.chat.id, message.from_user.id):
+        bot.reply_to(message, "⛔ فقط ادمین‌ها!")
+        return
+    locked_types["video"] = True
+    bot.reply_to(message, "🔒 ویدیو قفل شد!")
 
-@bot.message_handler(func=lambda m: m.text == "🔓 باز کردن")
-def menu_unlock(message):
-    unlock_chat(message)
+@bot.message_handler(func=lambda m: m.text in ["قفل فوروارد"])
+def lock_forward(message):
+    if not is_admin(message.chat.id, message.from_user.id):
+        bot.reply_to(message, "⛔ فقط ادمین‌ها!")
+        return
+    locked_types["forward"] = True
+    bot.reply_to(message, "🔒 فوروارد قفل شد!")
+
+@bot.message_handler(func=lambda m: m.text in ["باز کردن همه", "آزاد کردن همه"])
+def unlock_all(message):
+    if not is_admin(message.chat.id, message.from_user.id):
+        bot.reply_to(message, "⛔ فقط ادمین‌ها!")
+        return
+    locked_types["sticker"] = False
+    locked_types["gif"] = False
+    locked_types["photo"] = False
+    locked_types["video"] = False
+    locked_types["forward"] = False
+    bot.reply_to(message, "🔓 همه چیز آزاد شد!")
+
+# ================= نظرسنجی =================
+@bot.message_handler(func=lambda m: m.text.startswith("نظرسنجی"))
+def create_poll(message):
+    if not is_admin(message.chat.id, message.from_user.id):
+        bot.reply_to(message, "⛔ فقط ادمین‌ها!")
+        return
+    
+    question = message.text.replace("نظرسنجی", "").strip()
+    if not question:
+        bot.reply_to(message, "⚠️ بنویس: نظرسنجی سوال؟")
+        return
+    
+    bot.send_poll(
+        message.chat.id,
+        question=question,
+        options=["👍 بله", "👎 نه"]
+    )
 
 # ================= پیام خوش آمد =================
 @bot.message_handler(content_types=['new_chat_members'])
@@ -175,9 +300,12 @@ def ban_user(message):
         return
     if message.reply_to_message:
         user_id = message.reply_to_message.from_user.id
+        target_name = message.reply_to_message.from_user.first_name or "کاربر"
+        admin_name = message.from_user.first_name or "کاربر"
         try:
             bot.ban_chat_member(message.chat.id, user_id)
             bot.reply_to(message, "⛔ کاربر بن شد!")
+            log_action(message.chat.id, "بن", admin_name, target_name)
         except:
             bot.reply_to(message, "❌ من دسترسی بن کردن ندارم!")
     else:
@@ -238,6 +366,9 @@ def mute_user(message):
             until_date=until_date
         )
         bot.reply_to(message, f"🔇 کاربر برای {time_text} سکوت شد!")
+        target_name = message.reply_to_message.from_user.first_name or "کاربر"
+        admin_name = message.from_user.first_name or "کاربر"
+        log_action(message.chat.id, f"سکوت {time_text}", admin_name, target_name)
     except Exception as e:
         bot.reply_to(message, f"❌ خطا: {e}")
 
@@ -416,10 +547,14 @@ def warn_user(message):
             warns[uid]["count"] = 0
             save_warns(warns)
             bot.reply_to(message, f"🚫 {name} به دلیل ۵ اخطار بن شد!")
+            admin_name = message.from_user.first_name or "کاربر"
+            log_action(message.chat.id, "بن خودکار (۵ اخطار)", admin_name, name)
         except:
             bot.reply_to(message, f"⚠️ {name} {warn_count}/5 اخطار گرفت!")
     else:
         bot.reply_to(message, f"⚠️ {name} اخطار گرفت! ({warn_count}/5)")
+        admin_name = message.from_user.first_name or "کاربر"
+        log_action(message.chat.id, "اخطار", admin_name, name)
 
 @bot.message_handler(func=lambda m: m.text in ["حذف اخطار", "پاک کردن اخطار", "/unwarn"])
 def unwarn_user(message):
@@ -438,98 +573,4 @@ def unwarn_user(message):
     if uid in warns:
         warns[uid]["count"] = 0
         save_warns(warns)
-        bot.reply_to(message, "✅ اخطارهای کاربر پاک شد!")
-    else:
-        bot.reply_to(message, "این کاربر اخطاری نداره!")
-
-@bot.message_handler(func=lambda m: m.text in ["اخطارهای من", "اخطارها", "/warns"])
-def show_warns(message):
-    if message.reply_to_message:
-        user_id = message.reply_to_message.from_user.id
-    else:
-        user_id = message.from_user.id
-    
-    warns = load_warns()
-    uid = str(user_id)
-    
-    if uid in warns:
-        count = warns[uid]["count"]
-        name = warns[uid]["name"]
-        bot.reply_to(message, f"⚠️ {name} - {count}/5 اخطار")
-    else:
-        bot.reply_to(message, "✅ این کاربر اخطاری نداره!")
-
-# ================= حذف لینک =================
-@bot.message_handler(func=lambda m: 'http://' in m.text or 'https://' in m.text or 't.me/' in m.text or 'telegram.me/' in m.text)
-def delete_links(message):
-    if is_admin(message.chat.id, message.from_user.id):
-        return
-    
-    try:
-        bot.delete_message(message.chat.id, message.message_id)
-        name = message.from_user.first_name or "کاربر"
-        bot.send_message(message.chat.id, f"🚫 {name} عزیز، ارسال لینک ممنوع!")
-    except:
-        pass
-
-# ================= آمار گروه =================
-@bot.message_handler(func=lambda m: m.text in ["آمار", "امار", "/stats", "📊 آمار"])
-def chat_stats(message):
-    try:
-        chat = bot.get_chat(message.chat.id)
-        members = bot.get_chat_member_count(message.chat.id)
-        admins = bot.get_chat_administrators(message.chat.id)
-        
-        text = f"""
-📊 **آمار گروه** ✨
-
-👥 **نام گروه:** {chat.title}
-👤 **تعداد اعضا:** {members}
-👮‍♂️ **تعداد ادمین‌ها:** {len(admins)}
-📝 **نوع گروه:** {'عمومی' if chat.username else 'خصوصی'}
-"""
-        bot.reply_to(message, text)
-    except:
-        bot.reply_to(message, "❌ خطا در دریافت آمار!")
-
-# ================= سطح کاربر =================
-@bot.message_handler(func=lambda m: m.text in ["سطح", "سطح من", "/level", "⭐ سطح"])
-def show_level(message):
-    if message.reply_to_message:
-        user_id = message.reply_to_message.from_user.id
-        name = message.reply_to_message.from_user.first_name or "کاربر"
-    else:
-        user_id = message.from_user.id
-        name = message.from_user.first_name or "کاربر"
-    
-    user = get_user(user_id)
-    messages = user["messages"]
-    level = get_level(messages)
-    next_level = level * 10
-    remaining = next_level - messages
-    
-    bot.reply_to(message, f"📊 **سطح کاربر** ✨\n\n👤 **نام:** {name}\n📝 **پیام‌ها:** {messages}\n⭐ **سطح:** {level}\n📈 **تا سطح بعد:** {remaining} پیام")
-
-# ================= شمارش پیام‌ها =================
-@bot.message_handler(content_types=['text'])
-def count_message(message):
-    user = get_user(message.from_user.id)
-    user["name"] = message.from_user.first_name or "کاربر"
-    user["messages"] += 1
-    save_user(message.from_user.id, user)
-
-from flask import Flask
-app = Flask(__name__)
-
-@app.route('/')
-def home():
-    return "Bot is running!"
-
-import threading
-
-def run_flask():
-    app.run(host='0.0.0.0', port=10000)
-
-threading.Thread(target=run_flask).start()
-
-bot.infinity_polling()
+        bot.reply_to(message, "✅ اخط
